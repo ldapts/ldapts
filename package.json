@@ -100,5 +100,5 @@
   "engines": {
     "node": ">=22"
   },
-  "packageManager": "pnpm@12.27.0"
+  "packageManager": "pnpm@12.28.0"
 }
