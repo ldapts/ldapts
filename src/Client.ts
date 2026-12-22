@@ -371,8 +371,15 @@ export class Client {
       throw new Error('Unexpected data received before the TLS upgrade');
     }
 
-    // Reuse existing socket
-    options.socket = originalSocket;
+    // RFC 4513 section 3.1.3: the certificate must belong to the host the client connected to. Node checks an IP address
+    // through `host`. A `servername` must be a DNS name without a trailing dot.
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty host must not skip the check
+    const host = options.host || this.host;
+    // Copied, because callers can share one options object between clients
+    const connectionOptions: tls.ConnectionOptions = { ...options, socket: originalSocket, host };
+    if (!net.isIP(host)) {
+      connectionOptions.servername ??= host.replace(/\.$/, '');
+    }
 
     let handshakeTimer: NodeJS.Timeout | undefined;
     const upgradedSocket = await new Promise((resolve: (value: SocketWithId) => void, reject: (reason: Error) => void) => {
@@ -383,7 +390,7 @@ export class Client {
       }
 
       const createSecureConnection = this.clientOptions.createSecureConnection ?? tls.connect;
-      const secureSocket: SocketWithId = createSecureConnection(options);
+      const secureSocket: SocketWithId = createSecureConnection(connectionOptions);
       // Allows pending messages and unbind responses to be handled and cleaned up
       secureSocket.id = originalSocket.id;
       secureSocket.once('close', () => {

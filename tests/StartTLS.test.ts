@@ -135,6 +135,46 @@ describe('StartTLS', () => {
     await client.unbind();
   });
 
+  describe('server identity', () => {
+    it.each([
+      ['a host name', 'localhost', 'localhost'],
+      ['a host name with a trailing dot', 'localhost.', 'localhost'],
+      ['an IPv4 address', '127.0.0.1', '127.0.0.1'],
+      ['an IPv6 address', '[::1]', '::1'],
+    ])('should check the certificate against %s from the url', async (_type, urlHost, checkedHost) => {
+      const { url } = await startServer();
+      const { port } = new URL(url);
+      const checkServerIdentity = vi.fn<typeof tls.checkServerIdentity>();
+      const client = new Client({
+        url: `ldap://${urlHost}:${port}`,
+        createConnection: () => net.connect(Number(port), '127.0.0.1'),
+      });
+
+      await client.startTLS({ ca, checkServerIdentity, rejectUnauthorized: true });
+
+      expect(checkServerIdentity).toHaveBeenCalledWith(checkedHost, expect.anything());
+      await client.unbind();
+    });
+
+    it('should reject a certificate that does not include the IP address', async () => {
+      const { url } = await startServer();
+      const client = new Client({ url });
+
+      await expect(client.startTLS({ ca, rejectUnauthorized: true })).rejects.toThrow("IP: 127.0.0.1 is not in the cert's list");
+    });
+
+    it('should not change the options that were passed in', async () => {
+      const { url } = await startServer();
+      const client = new Client({ url: url.replace('127.0.0.1', 'localhost') });
+      const options: tls.ConnectionOptions = { ca, rejectUnauthorized: true };
+
+      await client.startTLS(options);
+
+      expect(options).toStrictEqual({ ca, rejectUnauthorized: true });
+      await client.unbind();
+    });
+  });
+
   describe('after startTLS() was called', () => {
     it('should reject requests when the connection closes until startTLS() is called again', async () => {
       const { bindIds, sockets, url } = await startServer();

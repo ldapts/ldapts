@@ -253,6 +253,9 @@ After the first `startTLS()` call, the StartTLS request is the only one the clie
 fails, the connection closes, or you call `unbind()`, other operations reject until you call `startTLS()` again. Then
 call `bind()` again if you need to authenticate. To connect without TLS, create a new `Client`.
 
+The server's certificate must include the hostname or IP address from the client's `url`. If the certificate uses a
+different one, pass it as `servername` for a name, or `host` for an IP address.
+
 Set `connectTimeout` to stop waiting for a TLS handshake that never finishes. Calling `startTLS()` while another
 `startTLS()` call is still running rejects.
 
