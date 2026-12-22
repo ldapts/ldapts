@@ -216,6 +216,8 @@ export class Client {
 
   private rebind?: () => Promise<void>;
 
+  private rebinding?: Promise<void>;
+
   private socket?: SocketWithId;
 
   private connecting?: Promise<void>;
@@ -1008,15 +1010,18 @@ export class Client {
   private async _ensureConnected(): Promise<void> {
     this._assertTLS();
 
-    if (this.isConnected) {
-      return;
+    if (!this.isConnected) {
+      await this._connect();
+
+      if (this.rebind && !this.bound) {
+        // A server drops a bind that is still running when another one arrives, so waiting requests share one bind
+        this.rebinding ??= this.rebind().finally(() => {
+          this.rebinding = undefined;
+        });
+      }
     }
 
-    await this._connect();
-
-    if (this.rebind && !this.bound) {
-      await this.rebind();
-    }
+    await this.rebinding;
   }
 
   /**
