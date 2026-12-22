@@ -1,3 +1,9 @@
+## [9.3.9](https://github.com/ldapts/ldapts/compare/v9.3.8...v9.3.9) (2026-12-22)
+
+### Bug Fixes
+
+- stop startTLS() and parallel requests from waiting forever ([#707](https://github.com/ldapts/ldapts/issues/707)) ([369da55](https://github.com/ldapts/ldapts/commit/369da55749e59cb1aa47f3a440ea0a7295930bc5))
+
 ## [9.3.8](https://github.com/ldapts/ldapts/compare/v9.3.7...v9.3.8) (2026-12-22)
 
 ### Bug Fixes
