@@ -302,6 +302,12 @@ export class Client {
     if (originalSocket) {
       originalSocket.removeListener('data', this.socketDataHandler);
 
+      // Never let decrypted TLS data complete a plaintext message left after the StartTLS response.
+      if (this.messageParser.hasPartialMessage) {
+        this._destroySocket(originalSocket);
+        throw new Error('Unexpected data received before the TLS upgrade');
+      }
+
       // Reuse existing socket
       options.socket = originalSocket;
     }
@@ -966,6 +972,7 @@ export class Client {
       this.socket.removeAllListeners('secureConnect');
     }
 
+    this.messageParser.reset();
     this.connected = true;
 
     // region Socket events handlers

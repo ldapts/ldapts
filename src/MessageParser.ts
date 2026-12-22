@@ -22,6 +22,21 @@ const TypedEventEmitter: new () => MessageParserEmitter = EventEmitter;
 export class MessageParser extends TypedEventEmitter {
   private buffer?: Buffer;
 
+  /**
+   * @returns {boolean} True if unfinished data is buffered
+   */
+  public get hasPartialMessage(): boolean {
+    return !!this.buffer?.length;
+  }
+
+  /**
+   * Drops any unfinished message. Call this for every new connection, since data from one connection must never complete
+   * a message from another.
+   */
+  public reset(): void {
+    delete this.buffer;
+  }
+
   public read(data: Buffer, messageDetailsByMessageId: Map<string, { message: Message }>): void {
     // Iterate rather than recurse: how many messages share one chunk is decided
     // by TCP, so recursion would make the call depth depend on the network.
