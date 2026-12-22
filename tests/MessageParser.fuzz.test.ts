@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import { BerReader } from '../src/ber/index.js';
@@ -79,8 +79,8 @@ describe('MessageParser fuzzing', () => {
   it.each([
     ['mutated responses', mutatedMessage],
     ['random responses', randomMessage],
-  ])('should finish parsing %s', (_, messages) => {
-    fc.assert(
+  ])('should finish parsing %s', async (_, messages) => {
+    await fc.assert(
       fc.property(messages, (data) => {
         peeks = 0;
         budget = 10 * data.length + 100;
