@@ -65,7 +65,7 @@ client is:
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `url`                    | A valid LDAP URL (proto/host/port only)                                                                     |
 | `timeout`                | Milliseconds client should let operations live for before timing out (Default: Infinity)                    |
-| `connectTimeout`         | Milliseconds client should wait before timing out on TCP connections (Default: OS default)                  |
+| `connectTimeout`         | Milliseconds to wait for a connection, and for its TLS handshake (Default: OS limit for TCP, none for TLS)  |
 | `tlsOptions`             | TLS [connect() options](https://nodejs.org/api/tls.html#tls_tls_connect_options_callback)                   |
 | `strictDN`               | Force strict DN parsing for client methods (Default is true)                                                |
 | `createConnection`       | Custom connection factory for `ldap://` URLs. Called with the parsed port and host (Default: `net.connect`) |
@@ -129,7 +129,7 @@ Things to be aware of:
 - The bind credentials are kept in memory for the lifetime of the client. `unbind()` clears them.
 - Sessions upgraded with `startTLS()` are not automatically rebound: the replayed bind would be
   sent before the fresh connection could be upgraded again, so credentials bound after a
-  `startTLS()` upgrade are never cached.
+  `startTLS()` upgrade are never cached. Call `startTLS()` and then `bind()` again.
 
 ### Specifying Controls
 
@@ -248,6 +248,16 @@ await client.startTLS({
   ca: [fs.readFileSync('mycacert.pem')],
 });
 ```
+
+After the first `startTLS()` call, the StartTLS request is the only one the client sends without TLS. If the upgrade
+fails, the connection closes, or you call `unbind()`, other operations reject until you call `startTLS()` again. Then
+call `bind()` again if you need to authenticate. To connect without TLS, create a new `Client`.
+
+The server's certificate must include the host name or IP address from the client's `url`. If the certificate uses a
+different one, pass it as `servername` for a name, or `host` for an IP address.
+
+Set `connectTimeout` to stop waiting for a TLS handshake that never finishes. Calling `startTLS()` while another
+`startTLS()` call is still running rejects.
 
 ### add
 
@@ -837,7 +847,7 @@ Solution:
   ```ts
   const client = new Client({
     url: 'ldaps://ldap.example.com',
-    timeout: 30000, // 30 seconds
+    connectTimeout: 30000, // 30 seconds
   });
   ```
 

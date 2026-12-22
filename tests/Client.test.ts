@@ -602,6 +602,29 @@ describe('Client', () => {
       await client.unbind();
     });
 
+    it('should rebind once for requests made at the same time', async () => {
+      const client = new Client({
+        url: LDAP_URI,
+        autoRebind: true,
+        timeout: 2000,
+      });
+
+      await client.bind(BIND_DN, BIND_PW);
+
+      // Simulate the server unexpectedly dropping the connection
+      // @ts-expect-error - private field
+      client.socket.destroy();
+      await vi.waitFor(() => {
+        expect(client.isConnected).toBe(false);
+      });
+
+      const results = await Promise.all([client.exop(WHO_AM_I_OID), client.exop(WHO_AM_I_OID), client.exop(WHO_AM_I_OID)]);
+
+      expect(results.map((result) => result.value)).toStrictEqual(Array.from({ length: 3 }, () => expect.stringContaining('cn=admin') as string));
+
+      await client.unbind();
+    });
+
     it('should reconnect anonymously when autoRebind is not enabled', async () => {
       const client = new Client({
         url: LDAP_URI,

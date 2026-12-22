@@ -1,3 +1,21 @@
+## [9.3.9](https://github.com/ldapts/ldapts/compare/v9.3.8...v9.3.9) (2026-12-22)
+
+### Bug Fixes
+
+- stop startTLS() and parallel requests from waiting forever ([#707](https://github.com/ldapts/ldapts/issues/707)) ([369da55](https://github.com/ldapts/ldapts/commit/369da55749e59cb1aa47f3a440ea0a7295930bc5))
+
+## [9.3.8](https://github.com/ldapts/ldapts/compare/v9.3.7...v9.3.8) (2026-12-22)
+
+### Bug Fixes
+
+- require TLS on reconnect after startTLS() ([#706](https://github.com/ldapts/ldapts/issues/706)) ([4e47826](https://github.com/ldapts/ldapts/commit/4e4782665affec3bd2c3b97a68a1f466758b7258))
+
+## [9.3.7](https://github.com/ldapts/ldapts/compare/v9.3.6...v9.3.7) (2026-12-22)
+
+### Bug Fixes
+
+- reject unexpected data received before the StartTLS upgrade ([#705](https://github.com/ldapts/ldapts/issues/705)) ([7d9e3f0](https://github.com/ldapts/ldapts/commit/7d9e3f02d238f3235c8220470c4c085e8c433815))
+
 ## [9.3.6](https://github.com/ldapts/ldapts/compare/v9.3.5...v9.3.6) (2026-11-25)
 
 ### Bug Fixes
