@@ -1,3 +1,9 @@
+## [9.3.11](https://github.com/ldapts/ldapts/compare/v9.3.10...v9.3.11) (2026-12-22)
+
+### Bug Fixes
+
+- verify the server identity when upgrading with StartTLS ([#659](https://github.com/ldapts/ldapts/issues/659)) ([d53d130](https://github.com/ldapts/ldapts/commit/d53d130483c7287d4c6027258ad0b8e250bf33de))
+
 ## [9.3.10](https://github.com/ldapts/ldapts/compare/v9.3.9...v9.3.10) (2026-12-22)
 
 ### Bug Fixes
