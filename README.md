@@ -129,7 +129,7 @@ Things to be aware of:
 - The bind credentials are kept in memory for the lifetime of the client. `unbind()` clears them.
 - Sessions upgraded with `startTLS()` are not automatically rebound: the replayed bind would be
   sent before the fresh connection could be upgraded again, so credentials bound after a
-  `startTLS()` upgrade are never cached.
+  `startTLS()` upgrade are never cached. Call `startTLS()` and then `bind()` again.
 
 ### Specifying Controls
 
@@ -248,6 +248,10 @@ await client.startTLS({
   ca: [fs.readFileSync('mycacert.pem')],
 });
 ```
+
+After the first `startTLS()` call, the StartTLS request is the only one the client sends without TLS. If the upgrade
+fails, the connection closes, or you call `unbind()`, other operations reject until you call `startTLS()` again. Then
+call `bind()` again if you need to authenticate. To connect without TLS, create a new `Client`.
 
 ### add
 
