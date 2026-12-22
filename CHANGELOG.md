@@ -1,3 +1,9 @@
+## [9.3.10](https://github.com/ldapts/ldapts/compare/v9.3.9...v9.3.10) (2026-12-22)
+
+### Bug Fixes
+
+- keep result-code descriptions when the diagnostic is empty ([#657](https://github.com/ldapts/ldapts/issues/657)) ([d0f214f](https://github.com/ldapts/ldapts/commit/d0f214fa065a66d4d5517ea31e2f1c8cafe39d60))
+
 ## [9.3.9](https://github.com/ldapts/ldapts/compare/v9.3.8...v9.3.9) (2026-12-22)
 
 ### Bug Fixes
