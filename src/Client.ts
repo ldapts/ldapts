@@ -46,6 +46,8 @@ import { type Message } from './messages/Message.js';
 import { type MessageResponse } from './messages/MessageResponse.js';
 import { StatusCodeParser } from './StatusCodeParser.js';
 
+const START_TLS_OID = '1.3.6.1.4.1.1466.20037';
+const UPGRADE_INTERRUPTED = 'Connection closed before the TLS upgrade finished';
 const MAX_MESSAGE_ID = 2 ** 31 - 1;
 const logDebug = debuglog('ldapts');
 
@@ -206,6 +208,9 @@ export class Client {
 
   private startTLSUpgraded = false;
 
+  // Set by the first startTLS() call and never cleared, so a reconnect cannot silently drop back to plaintext
+  private tlsRequired = false;
+
   private rebind?: () => Promise<void>;
 
   private socket?: SocketWithId;
@@ -291,53 +296,96 @@ export class Client {
     return this.isConnected && this.bound;
   }
 
+  /**
+   * Upgrades the connection to TLS. From the first call on, this client refuses to send any other request without TLS:
+   * after a failed upgrade or a closed connection, call startTLS() again.
+   * @param {tls.ConnectionOptions} [options]
+   * @param {Control|Control[]} [controls]
+   */
   public async startTLS(options: tls.ConnectionOptions = {}, controls?: Control | Control[]): Promise<void> {
+    this.tlsRequired = !this.secure;
+
     if (!this.isConnected) {
       await this._connect();
     }
 
-    await this.exop('1.3.6.1.4.1.1466.20037', undefined, controls);
-
     const originalSocket = this.socket;
-    if (originalSocket) {
-      originalSocket.removeListener('data', this.socketDataHandler);
 
-      // Never let decrypted TLS data complete a plaintext message left after the StartTLS response.
-      if (this.messageParser.hasPartialMessage) {
+    try {
+      await this._sendExtended(START_TLS_OID, undefined, controls);
+    } catch (ex) {
+      // A server also refuses StartTLS when TLS is already active. That connection is still safe to use.
+      if (this._isTLSMissing()) {
         this._destroySocket(originalSocket);
-        throw new Error('Unexpected data received before the TLS upgrade');
       }
 
-      // Reuse existing socket
-      options.socket = originalSocket;
+      throw ex;
     }
 
-    this.socket = await new Promise((resolve: (value: SocketWithId) => void, reject: (reason: Error) => void) => {
+    try {
+      await this._upgradeSocket(options, originalSocket);
+    } catch (ex) {
+      this._destroySocket(originalSocket);
+      throw ex;
+    }
+  }
+
+  private async _upgradeSocket(options: tls.ConnectionOptions, originalSocket?: SocketWithId): Promise<void> {
+    if (!originalSocket || originalSocket.destroyed) {
+      throw new Error(UPGRADE_INTERRUPTED);
+    }
+
+    originalSocket.removeListener('data', this.socketDataHandler);
+
+    // Never let decrypted TLS data complete a plaintext message left after the StartTLS response.
+    if (this.messageParser.hasPartialMessage) {
+      throw new Error('Unexpected data received before the TLS upgrade');
+    }
+
+    // Reuse existing socket
+    options.socket = originalSocket;
+
+    const upgradedSocket = await new Promise((resolve: (value: SocketWithId) => void, reject: (reason: Error) => void) => {
       const createSecureConnection = this.clientOptions.createSecureConnection ?? tls.connect;
-      const secureSocket = createSecureConnection(options);
+      const secureSocket: SocketWithId = createSecureConnection(options);
+      // Allows pending messages and unbind responses to be handled and cleaned up
+      secureSocket.id = originalSocket.id;
+      secureSocket.once('close', () => {
+        this._onSocketClose(secureSocket);
+        reject(new Error(UPGRADE_INTERRUPTED));
+      });
+      // A custom connection can close without closing the TLS socket on top of it. Wait a moment, so a TLS error such as an
+      // untrusted certificate is reported first.
+      originalSocket.once('close', () => {
+        setImmediate(() => {
+          reject(new Error(UPGRADE_INTERRUPTED));
+        });
+      });
       secureSocket.once('secureConnect', () => {
         secureSocket.removeAllListeners('error');
 
         secureSocket.on('data', this.socketDataHandler);
         secureSocket.on('error', () => {
-          if (originalSocket) {
-            originalSocket.destroy();
-          }
+          originalSocket.destroy();
         });
 
         resolve(secureSocket);
       });
       secureSocket.once('error', (err: Error) => {
         secureSocket.removeAllListeners();
+        secureSocket.on('error', () => {
+          // The upgrade already failed, so later errors do not matter
+        });
         reject(err);
       });
     });
 
-    if (originalSocket) {
-      // Allows pending messages and unbind responses to be handled and cleaned up
-      this.socket.id = originalSocket.id;
+    // The connection can end while the handshake completes. Marking it as upgraded then would allow a plaintext reconnect.
+    if (this.socket !== originalSocket) {
+      throw new Error(UPGRADE_INTERRUPTED);
     }
 
+    this.socket = upgradedSocket;
     this.startTLSUpgraded = true;
   }
 
@@ -511,6 +559,10 @@ export class Client {
   public async exop(oid: string, value?: Buffer | string, controls?: Control | Control[]): Promise<{ oid?: string; value?: string }> {
     await this._ensureConnected();
 
+    return this._sendExtended(oid, value, controls);
+  }
+
+  private async _sendExtended(oid: string, value?: Buffer | string, controls?: Control | Control[]): Promise<{ oid?: string; value?: string }> {
     if (controls && !Array.isArray(controls)) {
       controls = [controls];
     }
@@ -777,10 +829,13 @@ export class Client {
    * @returns {void|Promise} void if not connected; otherwise returns a promise to the request to disconnect
    */
   public async unbind(): Promise<void> {
+    // A new connection can start while this one closes, so only ever close this one
+    const { socket } = this;
+
     try {
       this.rebind = undefined;
 
-      if (!this.connected || !this.socket) {
+      if (!this.connected || !socket || this._isTLSMissing()) {
         return;
       }
 
@@ -790,7 +845,7 @@ export class Client {
 
       await this._send(req);
     } finally {
-      this._destroySocket(this.socket);
+      this._destroySocket(socket);
     }
   }
 
@@ -799,6 +854,8 @@ export class Client {
   }
 
   private async _sendBind(req: BindRequest): Promise<void> {
+    this._assertTLS();
+
     if (!this.isConnected) {
       await this._connect();
     }
@@ -867,6 +924,20 @@ export class Client {
     }
   };
 
+  /**
+   * True when startTLS() was called on this client, but there is no upgraded connection right now.
+   * @returns {boolean} True if requests must not be sent
+   */
+  private _isTLSMissing(): boolean {
+    return this.tlsRequired && !this.startTLSUpgraded;
+  }
+
+  private _assertTLS(): void {
+    if (this._isTLSMissing()) {
+      throw new Error('This client requires TLS because startTLS() was called. Call startTLS() again before sending other requests');
+    }
+  }
+
   private _nextMessageId(): number {
     this.messageId += 1;
     if (this.messageId >= MAX_MESSAGE_ID) {
@@ -899,6 +970,8 @@ export class Client {
    * @private
    */
   private async _ensureConnected(): Promise<void> {
+    this._assertTLS();
+
     if (this.isConnected) {
       return;
     }
@@ -1029,36 +1102,7 @@ export class Client {
         this.removeListener('timeout', socketTimeout);
       }
 
-      if (this === clientInstance.socket) {
-        clientInstance.connected = false;
-        clientInstance.bound = false;
-        clientInstance.startTLSUpgraded = false;
-        delete clientInstance.socket;
-
-        if (clientInstance.connectTimer) {
-          clearTimeout(clientInstance.connectTimer);
-          // Timeout get destroyed but also clear up reference
-          clientInstance.connectTimer = undefined;
-        }
-      }
-
-      // Clean up any pending messages
-      for (const [key, messageDetails] of clientInstance.messageDetailsByMessageId.entries()) {
-        if (messageDetails.socket.id === this.id) {
-          if (messageDetails.message instanceof UnbindRequest) {
-            // Consider unbind as success since the connection is closed.
-            messageDetails.resolve();
-          } else {
-            messageDetails.reject(
-              new Error(
-                `Connection closed before message response was received. Message type: ${messageDetails.message.constructor.name} (0x${messageDetails.message.protocolOperation.toString(16)})`,
-              ),
-            );
-          }
-
-          clientInstance.messageDetailsByMessageId.delete(key);
-        }
-      }
+      clientInstance._onSocketClose(this);
     }
     // endregion
 
@@ -1074,9 +1118,46 @@ export class Client {
     next();
   }
 
+  /**
+   * Resets the connection state and settles the requests that were waiting on a closed socket. A socket upgraded by
+   * startTLS() shares its id with the plaintext socket below it, so either one closing ends the connection.
+   * @param {SocketWithId} socket
+   * @private
+   */
+  private _onSocketClose(socket: SocketWithId): void {
+    if (socket.id === this.socket?.id) {
+      this.connected = false;
+      this.bound = false;
+      this.startTLSUpgraded = false;
+      delete this.socket;
+
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        // Timeout get destroyed but also clear up reference
+        this.connectTimer = undefined;
+      }
+    }
+
+    // Clean up any pending messages
+    for (const [key, messageDetails] of this.messageDetailsByMessageId.entries()) {
+      if (messageDetails.socket.id === socket.id) {
+        if (messageDetails.message instanceof UnbindRequest) {
+          // Consider unbind as success since the connection is closed.
+          messageDetails.resolve();
+        } else {
+          messageDetails.reject(
+            new Error(`Connection closed before message response was received. Message type: ${messageDetails.message.constructor.name} (0x${messageDetails.message.protocolOperation.toString(16)})`),
+          );
+        }
+
+        this.messageDetailsByMessageId.delete(key);
+      }
+    }
+  }
+
   private _destroySocket(socket?: SocketWithId): void {
     if (socket) {
-      if (this.connectTimer) {
+      if (socket === this.socket && this.connectTimer) {
         clearTimeout(this.connectTimer);
         this.connectTimer = undefined;
       }
@@ -1107,8 +1188,14 @@ export class Client {
    * @param {object} message
    */
   private _send<TMessageResponse extends MessageResponse>(message: Message): Promise<TMessageResponse | undefined> {
-    if (!this.connected || !this.socket) {
+    const { socket } = this;
+    if (!this.connected || !socket) {
       throw new Error('Socket connection not established');
+    }
+
+    const isStartTLSRequest = message instanceof ExtendedRequest && message.oid === START_TLS_OID;
+    if (!isStartTLSRequest) {
+      this._assertTLS();
     }
 
     const messageContentBuffer = message.write();
@@ -1148,7 +1235,7 @@ export class Client {
       resolve: messageResolve,
       reject: messageReject,
       timeoutTimer: messageTimeoutId,
-      socket: this.socket,
+      socket,
     });
 
     if ((message as BindRequest).password) {
@@ -1164,16 +1251,14 @@ export class Client {
     }
 
     // Send the message to the socket
-    this.socket.write(messageContentBuffer, () => {
+    socket.write(messageContentBuffer, () => {
       if (message instanceof AbandonRequest) {
         logDebug(`Abandoned message: ${message.messageId}`);
         this.messageDetailsByMessageId.delete(message.messageId.toString());
         messageResolve();
       } else if (message instanceof UnbindRequest) {
         logDebug('Unbind success. Ending socket');
-        if (this.socket) {
-          this._destroySocket(this.socket);
-        }
+        this._destroySocket(socket);
       } else {
         // NOTE: messageResolve will be called as 'data' events come from the socket
         logDebug('Message sent successfully.');
