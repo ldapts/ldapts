@@ -63,7 +63,7 @@ export interface ClientOptions {
    */
   timeout?: number;
   /**
-   * Milliseconds client should wait before timing out on TCP connections
+   * Milliseconds to wait for a connection, and for its TLS handshake, before timing out
    */
   connectTimeout?: number;
   /**
@@ -211,9 +211,16 @@ export class Client {
   // Set by the first startTLS() call and never cleared, so a reconnect cannot silently drop back to plaintext
   private tlsRequired = false;
 
+  // Identifies the running startTLS() call. Cleared when its connection ends, so a new call can start right away.
+  private startTLSAttempt?: symbol;
+
   private rebind?: () => Promise<void>;
 
+  private rebinding?: Promise<void>;
+
   private socket?: SocketWithId;
+
+  private connecting?: Promise<void>;
 
   private connectTimer?: NodeJS.Timeout;
 
@@ -303,10 +310,32 @@ export class Client {
    * @param {Control|Control[]} [controls]
    */
   public async startTLS(options: tls.ConnectionOptions = {}, controls?: Control | Control[]): Promise<void> {
+    if (this.startTLSAttempt) {
+      throw new Error('startTLS() is already in progress');
+    }
+
+    const attempt = Symbol('startTLS');
+    this.startTLSAttempt = attempt;
+
+    try {
+      await this._startTLS(attempt, options, controls);
+    } finally {
+      if (this.startTLSAttempt === attempt) {
+        this.startTLSAttempt = undefined;
+      }
+    }
+  }
+
+  private async _startTLS(attempt: symbol, options: tls.ConnectionOptions, controls?: Control | Control[]): Promise<void> {
     this.tlsRequired = !this.secure;
 
     if (!this.isConnected) {
       await this._connect();
+    }
+
+    // After an unbind(), the current socket can belong to a newer startTLS() call
+    if (this.startTLSAttempt !== attempt) {
+      throw new Error(UPGRADE_INTERRUPTED);
     }
 
     const originalSocket = this.socket;
@@ -345,7 +374,14 @@ export class Client {
     // Reuse existing socket
     options.socket = originalSocket;
 
+    let handshakeTimer: NodeJS.Timeout | undefined;
     const upgradedSocket = await new Promise((resolve: (value: SocketWithId) => void, reject: (reason: Error) => void) => {
+      if (this.clientOptions.connectTimeout) {
+        handshakeTimer = setTimeout(() => {
+          reject(new Error('Connection timeout'));
+        }, this.clientOptions.connectTimeout);
+      }
+
       const createSecureConnection = this.clientOptions.createSecureConnection ?? tls.connect;
       const secureSocket: SocketWithId = createSecureConnection(options);
       // Allows pending messages and unbind responses to be handled and cleaned up
@@ -378,6 +414,8 @@ export class Client {
         });
         reject(err);
       });
+    }).finally(() => {
+      clearTimeout(handshakeTimer);
     });
 
     // The connection can end while the handshake completes. Marking it as upgraded then would allow a plaintext reconnect.
@@ -972,15 +1010,18 @@ export class Client {
   private async _ensureConnected(): Promise<void> {
     this._assertTLS();
 
-    if (this.isConnected) {
-      return;
+    if (!this.isConnected) {
+      await this._connect();
+
+      if (this.rebind && !this.bound) {
+        // A server drops a bind that is still running when another one arrives, so waiting requests share one bind
+        this.rebinding ??= this.rebind().finally(() => {
+          this.rebinding = undefined;
+        });
+      }
     }
 
-    await this._connect();
-
-    if (this.rebind && !this.bound) {
-      await this.rebind();
-    }
+    await this.rebinding;
   }
 
   /**
@@ -993,43 +1034,59 @@ export class Client {
       return;
     }
 
-    return new Promise((resolve, reject) => {
+    // Requests made while the connection opens share it
+    if (this.socket && this.connecting) {
+      return this.connecting;
+    }
+
+    this.connecting = new Promise((resolve, reject) => {
+      let socket: SocketWithId;
       if (this.secure) {
         const createSecureConnection = this.clientOptions.createSecureConnection ?? tls.connect;
-        this.socket = createSecureConnection(this.port, this.host, this.clientOptions.tlsOptions);
-        this.socket.id = crypto.randomUUID();
-        this.socket.once('secureConnect', () => {
-          this._onConnect(resolve);
-        });
+        socket = createSecureConnection(this.port, this.host, this.clientOptions.tlsOptions);
       } else {
         const createConnection = this.clientOptions.createConnection ?? net.connect;
-        this.socket = createConnection(this.port, this.host);
-        this.socket.id = crypto.randomUUID();
-        this.socket.once('connect', () => {
-          this._onConnect(resolve);
-        });
+        socket = createConnection(this.port, this.host);
       }
 
-      this.socket.once('error', (err: Error) => {
-        this._destroySocket(this.socket);
+      socket.id = crypto.randomUUID();
+      this.socket = socket;
+
+      socket.once(this.secure ? 'secureConnect' : 'connect', () => {
+        // A newer connection can already have replaced this one
+        if (socket === this.socket) {
+          this._onConnect(resolve);
+        }
+      });
+
+      socket.once('error', (err: Error) => {
+        this._destroySocket(socket);
         reject(err);
+      });
+
+      // unbind() can close the socket before it connects, without an error
+      socket.once('close', () => {
+        this._onSocketClose(socket);
+        reject(new Error('Connection closed before it was established'));
       });
 
       // A custom connection factory can return a socket that is already established, which will
       // not emit another 'connect'/'secureConnect' event.
-      if (!this.socket.connecting && this.socket.readyState === 'open') {
+      if (!socket.connecting && socket.readyState === 'open') {
         this._onConnect(resolve);
         return;
       }
 
       if (this.clientOptions.connectTimeout) {
         this.connectTimer = setTimeout(() => {
-          this._destroySocket(this.socket);
+          this._destroySocket(socket);
 
           reject(new Error('Connection timeout'));
         }, this.clientOptions.connectTimeout);
       }
     });
+
+    return this.connecting;
   }
 
   private _onConnect(next: () => void): void {
@@ -1129,6 +1186,7 @@ export class Client {
       this.connected = false;
       this.bound = false;
       this.startTLSUpgraded = false;
+      this.startTLSAttempt = undefined;
       delete this.socket;
 
       if (this.connectTimer) {
@@ -1175,6 +1233,7 @@ export class Client {
         this.connected = false;
         this.bound = false;
         this.startTLSUpgraded = false;
+        this.startTLSAttempt = undefined;
         this.socket = undefined;
       }
     }
