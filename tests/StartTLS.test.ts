@@ -5,7 +5,7 @@ import { Duplex } from 'node:stream';
 import * as tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, beforeAll, describe, expect, it } from 'vite-plus/test';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 
 import { Client, InvalidCredentialsError } from '../src/index.js';
 
@@ -55,9 +55,10 @@ describe('StartTLS', () => {
    * Starts an LDAP server that upgrades to TLS and then rejects every bind.
    * @param {Buffer} injected - Plaintext bytes sent after the StartTLS response of the first connection
    * @param {number} startTLSResult - The result code of every StartTLS response
+   * @param {boolean} stallFirstHandshake - Whether the first connection never answers the TLS handshake
    * @returns The server URL, its open sockets, and the message IDs of the binds that arrived over TLS
    */
-  async function startServer(injected: Buffer = Buffer.alloc(0), startTLSResult = 0): Promise<{ bindIds: number[]; sockets: net.Socket[]; url: string }> {
+  async function startServer(injected: Buffer = Buffer.alloc(0), startTLSResult = 0, stallFirstHandshake = false): Promise<{ bindIds: number[]; sockets: net.Socket[]; url: string }> {
     const bindIds: number[] = [];
     const sockets: net.Socket[] = [];
     let remainingInjection = injected;
@@ -72,7 +73,7 @@ describe('StartTLS', () => {
         socket.write(Buffer.concat([response(request[4]!, START_TLS_RESPONSE, startTLSResult), remainingInjection]));
         remainingInjection = Buffer.alloc(0);
 
-        if (startTLSResult !== 0) {
+        if (startTLSResult !== 0 || (stallFirstHandshake && sockets.length === 1)) {
           return;
         }
 
@@ -309,6 +310,123 @@ describe('StartTLS', () => {
       expect(client.isConnected).toBe(false);
       await expect(client.bind(BIND_DN, BIND_PW)).rejects.toThrow(TLS_REQUIRED);
       expect(sockets).toHaveLength(1);
+    });
+
+    it('should time out a TLS handshake that never finishes', async () => {
+      const { sockets, url } = await startServer(undefined, undefined, true);
+      const client = new Client({ url, connectTimeout: 200 });
+
+      await expect(client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true })).rejects.toThrow('Connection timeout');
+
+      expect(client.isConnected).toBe(false);
+      await expect(client.bind(BIND_DN, BIND_PW)).rejects.toThrow(TLS_REQUIRED);
+      expect(sockets).toHaveLength(1);
+
+      await client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      await expect(client.bind(BIND_DN, BIND_PW)).rejects.toBeInstanceOf(InvalidCredentialsError);
+      await client.unbind();
+    });
+
+    it('should reject startTLS() while another call is running, and finish the first one', async () => {
+      const { sockets, url } = await startServer();
+      const client = new Client({ url });
+
+      const upgrade = client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      await expect(client.startTLS({ ca })).rejects.toThrow('startTLS() is already in progress');
+
+      await upgrade;
+      await expect(client.bind(BIND_DN, BIND_PW)).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(sockets).toHaveLength(1);
+      await client.unbind();
+    });
+
+    it('should allow a new startTLS() right after unbind() stops a stuck one', async () => {
+      const { sockets, url } = await startServer(undefined, undefined, true);
+      const client = new Client({ url });
+
+      const stuck = Promise.allSettled([client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true })]);
+      await vi.waitFor(() => {
+        // Larger than the StartTLS request alone, so the TLS handshake has started
+        expect(sockets[0]?.bytesRead).toBeGreaterThan(100);
+      });
+      await client.unbind();
+      await client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+
+      expect(await stuck).toMatchObject([{ status: 'rejected' }]);
+      await expect(client.bind(BIND_DN, BIND_PW)).rejects.toBeInstanceOf(InvalidCredentialsError);
+      await client.unbind();
+    });
+
+    it('should share one connection when bind() was called just before startTLS()', async () => {
+      const { sockets, url } = await startServer();
+      const client = new Client({ url });
+
+      const [bind, upgrade] = await Promise.allSettled([client.bind(BIND_DN, BIND_PW), client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true })]);
+
+      expect(bind).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining(TLS_REQUIRED) as string } });
+      expect(upgrade.status).toBe('fulfilled');
+      expect(sockets).toHaveLength(1);
+      await client.unbind();
+    });
+
+    it('should not let a stopped startTLS() close the connection of a newer one', async () => {
+      const { url } = await startServer();
+      const port = Number(new URL(url).port);
+      const openSockets = await Promise.all(
+        [1, 2].map(async () => {
+          const socket = net.connect(port, '127.0.0.1');
+          await new Promise((resolve) => {
+            socket.once('connect', resolve);
+          });
+          return socket;
+        }),
+      );
+      const client = new Client({ url, createConnection: () => openSockets.shift()! });
+
+      const stopped = client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      const unbound = client.unbind();
+      const upgrade = client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+
+      await expect(stopped).rejects.toThrow('Connection closed');
+      await unbound;
+      await upgrade;
+      await expect(client.bind(BIND_DN, BIND_PW)).rejects.toBeInstanceOf(InvalidCredentialsError);
+      await client.unbind();
+    });
+
+    it('should not let the timer of a closed connection attempt close the next connection', async () => {
+      const { url } = await startServer();
+      const firstSocket = Object.assign(new net.Socket(), { connecting: true });
+      let calls = 0;
+      const client = new Client({
+        url,
+        connectTimeout: 200,
+        createConnection: ((port: number, host: string) => {
+          calls += 1;
+          return calls === 1 ? firstSocket : net.connect(port, host);
+        }) as typeof net.connect,
+      });
+
+      const closed = client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      firstSocket.destroy();
+      await expect(closed).rejects.toThrow('Connection closed before it was established');
+
+      await client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+      expect(client.isConnected).toBe(true);
+      await client.unbind();
+    });
+
+    it('should reject the upgrade when unbind() is called before the connection opens', async () => {
+      const { url } = await startServer();
+      const client = new Client({ url });
+
+      const upgrade = client.startTLS({ ca, servername: 'localhost', rejectUnauthorized: true });
+      await client.unbind();
+
+      await expect(upgrade).rejects.toThrow('Connection closed before it was established');
     });
   });
 });
