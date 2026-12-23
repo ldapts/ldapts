@@ -226,8 +226,8 @@ importers:
         specifier: 10.17.0
         version: 10.17.0(supports-color@7.2.0)
       eslint-plugin-jsdoc:
-        specifier: 65.8.7
-        version: 65.8.7(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
+        specifier: 65.8.8
+        version: 65.8.8(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
       eslint-plugin-security:
         specifier: 4.2.1
         version: 4.2.1
@@ -254,7 +254,7 @@ importers:
         version: 9.1.0
       oxlint-config-decent:
         specifier: 5.0.0
-        version: 5.0.0(@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(supports-color@7.2.0))(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))))(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-jsdoc@65.8.7(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-security@4.2.1)(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(supports-color@7.2.0))(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(oxlint-plugin-eslint@1.98.0)(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))(typescript@7.1.2)
+        version: 5.0.0(@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(supports-color@7.2.0))(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))))(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-jsdoc@65.8.8(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-security@4.2.1)(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(supports-color@7.2.0))(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(oxlint-plugin-eslint@1.98.0)(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))(typescript@7.1.2)
       oxlint-plugin-eslint:
         specifier: 1.98.0
         version: 1.98.0
@@ -330,8 +330,8 @@ packages:
     resolution: {integrity: sha512-K8M2b2ixqOiF5B+qYJIWIznFtvbD8biX2mj31pXmXAaTRUUd2x6anAFZk4GVGXz7sX9tOkx+z6TaQc/paeVCeg==}
     engines: {node: ^22.16.0 || >=24.0.0}
 
-  '@es-joy/jsdoccomment@1.2.11':
-    resolution: {integrity: sha512-uvX3jZu6b31M7Qhzi3AufzuGze4X59cf6BkzILr49v9h58TNpC1ZcT8uTNMQEg/RiP43Q96NX9yoEJ2W1W5qnA==}
+  '@es-joy/jsdoccomment@1.2.14':
+    resolution: {integrity: sha512-xgrHwTWw44XS2vGr8ED2JIebSm+F7L8xeWwN4q1x4OgA5yJSoIkzyg/fg1dJfYEn3cnDtBUgd0sS8YITegsBFA==}
     engines: {node: ^22.22.2 || >=24.15.0}
 
   '@es-joy/resolve.exports@1.2.0':
@@ -1635,8 +1635,8 @@ packages:
     resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
     engines: {node: '>=12'}
 
-  eslint-plugin-jsdoc@65.8.7:
-    resolution: {integrity: sha512-fHpIfNmI4A7E99lzq4gXsf5ZuNejQpLC8ruXz5sxwXGQWKMJ/e+CVWYwn5oyslQL7DdWMPRzPwlb5+NO/iMTOg==}
+  eslint-plugin-jsdoc@65.8.8:
+    resolution: {integrity: sha512-7IWXZf90AKijRn4xz4VMzi0hO8mXDgriXbtPet6sfcxz01NBYNUHEbTYd5DmY4dTHqHKH1DqR/OwxUEHTWW9aQ==}
     engines: {node: ^22.22.2 || >=24.15.0}
     peerDependencies:
       eslint: ^7.0.0 || ^8.0.0 || ^9.0.0 || ^10.0.0
@@ -3293,7 +3293,7 @@ snapshots:
     dependencies:
       '@es-joy/estraverse': 7.1.1
       '@es-joy/esutils': 3.0.0
-      '@es-joy/jsdoccomment': 1.2.11
+      '@es-joy/jsdoccomment': 1.2.14
       '@types/estree': 1.0.11
       esprima: 4.0.1
       optionator: 0.9.4
@@ -3306,7 +3306,7 @@ snapshots:
     dependencies:
       '@types/estree': 1.0.11
 
-  '@es-joy/jsdoccomment@1.2.11':
+  '@es-joy/jsdoccomment@1.2.14':
     dependencies:
       '@types/estree': 1.0.11
       '@typescript-eslint/types': 8.75.0
@@ -4384,10 +4384,10 @@ snapshots:
 
   escape-string-regexp@5.0.0: {}
 
-  eslint-plugin-jsdoc@65.8.7(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2):
+  eslint-plugin-jsdoc@65.8.8(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2):
     dependencies:
       '@es-joy/escodegen': 5.0.1
-      '@es-joy/jsdoccomment': 1.2.11
+      '@es-joy/jsdoccomment': 1.2.14
       '@es-joy/resolve.exports': 1.2.0
       '@typescript-eslint/utils': 8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
       are-docs-informative: 0.1.2
@@ -5275,12 +5275,12 @@ snapshots:
       '@oxfmt/binding-win32-x64-msvc': 0.83.0
       vite-plus: 1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)
 
-  oxlint-config-decent@5.0.0(@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(supports-color@7.2.0))(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))))(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-jsdoc@65.8.7(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-security@4.2.1)(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(supports-color@7.2.0))(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(oxlint-plugin-eslint@1.98.0)(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))(typescript@7.1.2):
+  oxlint-config-decent@5.0.0(@stylistic/eslint-plugin@6.1.0(eslint@10.17.0(supports-color@7.2.0))(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1))))(@typescript-eslint/eslint-plugin@8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-jsdoc@65.8.8(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint-plugin-security@4.2.1)(eslint-plugin-unicorn@81.0.2(eslint@10.17.0(supports-color@7.2.0))(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(oxlint-plugin-eslint@1.98.0)(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))(typescript@7.1.2):
     dependencies:
       '@stylistic/eslint-plugin': 6.1.0(eslint@10.17.0(supports-color@7.2.0))(oxlint@1.98.0(vite-plus@1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.1.2)(yaml@2.9.1)))
       '@typescript-eslint/eslint-plugin': 8.75.0(@typescript-eslint/parser@8.75.0(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2))(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
       eslint: 10.17.0(supports-color@7.2.0)
-      eslint-plugin-jsdoc: 65.8.7(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
+      eslint-plugin-jsdoc: 65.8.8(eslint@10.17.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@7.1.2)
       eslint-plugin-security: 4.2.1
       eslint-plugin-unicorn: 81.0.2(eslint@10.17.0(supports-color@7.2.0))(typescript@7.1.2)
       oxlint-plugin-eslint: 1.98.0
