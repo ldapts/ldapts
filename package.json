@@ -67,7 +67,7 @@
     "@stylistic/eslint-plugin": "6.1.2",
     "@types/node": ">=22",
     "eslint": "10.17.0",
-    "eslint-plugin-jsdoc": "65.10.4",
+    "eslint-plugin-jsdoc": "65.11.0",
     "eslint-plugin-security": "4.2.1",
     "eslint-plugin-unicorn": "81.0.2",
     "fast-check": "5.0.1",
